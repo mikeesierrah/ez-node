@@ -173,22 +173,56 @@ fi
 
 print_success "Success! xray installed"
 
-# bulding sing-box
-cd /opt/marznode/$node_directory/sing-box
+# =========================================
+# sing-box (prebuilt binary; no compilation)
+# =========================================
+cd "/opt/marznode/$node_directory/sing-box"
 wget -O config.json "https://raw.githubusercontent.com/mikeesierrah/ez-node/refs/heads/main/etc/sing-box.json"
-echo $sversion
-wget -O sing.zip "https://github.com/SagerNet/sing-box/archive/refs/tags/v${sversion#v}.zip"
-unzip sing.zip
-cd ./sing-box-${sversion#v}
-# TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_ech,with_utls,with_reality_server,with_acme,with_clash_api,with_v2ray_api,with_grpc" make
-go build -v -trimpath -ldflags "-X github.com/sagernet/sing-box/constant.Version=${sversion#v} -s -w -buildid=" -tags with_gvisor,with_dhcp,with_wireguard,with_reality_server,with_clash_api,with_quic,with_utls,with_ech,with_v2ray_api,with_grpc ./cmd/sing-box
-chmod +x ./sing-box
-mv sing-box /opt/marznode/$node_directory/sing-box/$node_directory-box
-cd ..
-rm sing.zip
-rm -rf ./sing-box-${sversion#v}
+print_info "Fetching sing-box core version $sversion..."
 
-print_success "Success! sing-box installed"
+# map uname -m to official sing-box release arch suffix
+case "$(uname -m)" in
+  x86_64) sb_arch="amd64" ;;
+  aarch64|arm64) sb_arch="arm64" ;;
+  armv7*|armv7l) sb_arch="armv7" ;;
+  i386|i686) sb_arch="386" ;;
+  riscv64) sb_arch="riscv64" ;;
+  s390x) sb_arch="s390x" ;;
+  *)
+    print_error "Unsupported architecture for sing-box: $(uname -m)"
+    exit 1
+    ;;
+esac
+
+clean_version="${sversion#v}"
+print_info "Downloading sing-box v$clean_version for linux-$sb_arch ..."
+url="https://github.com/SagerNet/sing-box/releases/download/v${clean_version}/sing-box-${clean_version}-linux-${sb_arch}.tar.gz"
+
+if wget -O sing-box.tar.gz "$url"; then
+  if tar -xzf sing-box.tar.gz; then
+    extracted_dir="sing-box-${clean_version}-linux-${sb_arch}"
+    if [ -f "$extracted_dir/sing-box" ]; then
+      mv "$extracted_dir/sing-box" "./${node_directory}-box"
+      chmod +x "./${node_directory}-box"
+      rm -rf sing-box.tar.gz "$extracted_dir"
+      if "./${node_directory}-box" version >/dev/null 2>&1; then
+        print_success "Success! sing-box installed"
+      else
+        print_error "sing-box executable test failed"
+        exit 1
+      fi
+    else
+      print_error "sing-box binary not found inside $extracted_dir"
+      exit 1
+    fi
+  else
+    print_error "Failed to extract sing-box archive"
+    exit 1
+  fi
+else
+  print_error "Failed to download sing-box: $url"
+  exit 1
+fi
 
 # Fetching hysteria core and setting it up
 cd /opt/marznode/$node_directory/hysteria
@@ -285,5 +319,3 @@ print_success "Script installed successfully at /usr/local/bin/marznode"
 
 cd "/opt/marznode/$node_directory" || { print_error "Something went wrong! Couldn't enter $node_directory directory"; exit 1; }
 docker compose up -d --remove-orphans
-
-
