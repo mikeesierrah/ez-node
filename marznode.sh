@@ -173,54 +173,57 @@ fi
 
 print_success "Success! xray installed"
 
-# =========================================
-# sing-box (prebuilt binary; no compilation)
-# =========================================
+# ======================================================
+# sing-box (build from source WITH with_v2ray_api tag)
+# ======================================================
 cd "/opt/marznode/$node_directory/sing-box"
 wget -O config.json "https://raw.githubusercontent.com/mikeesierrah/ez-node/refs/heads/main/etc/sing-box.json"
-print_info "Fetching sing-box core version $sversion..."
+print_info "Building sing-box from source with v2ray_api..."
 
-# map uname -m to official sing-box release arch suffix
+# Install/upgrade to official Go 1.23.x (to avoid go.mod version errors)
+GO_VER="1.23.2"
 case "$(uname -m)" in
-  x86_64) sb_arch="amd64" ;;
-  aarch64|arm64) sb_arch="arm64" ;;
-  armv7*|armv7l) sb_arch="armv7" ;;
-  i386|i686) sb_arch="386" ;;
-  riscv64) sb_arch="riscv64" ;;
-  s390x) sb_arch="s390x" ;;
-  *)
-    print_error "Unsupported architecture for sing-box: $(uname -m)"
-    exit 1
-    ;;
+  x86_64) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
+  aarch64|arm64) GO_TARBALL="go${GO_VER}.linux-arm64.tar.gz" ;;
+  *) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
 esac
 
-clean_version="${sversion#v}"
-print_info "Downloading sing-box v$clean_version for linux-$sb_arch ..."
-url="https://github.com/SagerNet/sing-box/releases/download/v${clean_version}/sing-box-${clean_version}-linux-${sb_arch}.tar.gz"
+print_info "Installing Go ${GO_VER} (official tarball)..."
+wget -q "https://go.dev/dl/${GO_TARBALL}" -O "/tmp/${GO_TARBALL}" || { print_error "Failed to download Go toolchain"; exit 1; }
+sudo rm -rf /usr/local/go
+sudo tar -C /usr/local -xzf "/tmp/${GO_TARBALL}" || { print_error "Failed to extract Go toolchain"; exit 1; }
+echo 'export PATH=$PATH:/usr/local/go/bin' | sudo tee /etc/profile.d/go.sh >/dev/null
+# shellcheck disable=SC1091
+source /etc/profile.d/go.sh
+go version || { print_error "Go toolchain not available in PATH"; exit 1; }
 
-if wget -O sing-box.tar.gz "$url"; then
-  if tar -xzf sing-box.tar.gz; then
-    extracted_dir="sing-box-${clean_version}-linux-${sb_arch}"
-    if [ -f "$extracted_dir/sing-box" ]; then
-      mv "$extracted_dir/sing-box" "./${node_directory}-box"
-      chmod +x "./${node_directory}-box"
-      rm -rf sing-box.tar.gz "$extracted_dir"
-      if "./${node_directory}-box" version >/dev/null 2>&1; then
-        print_success "Success! sing-box installed"
-      else
-        print_error "sing-box executable test failed"
-        exit 1
-      fi
-    else
-      print_error "sing-box binary not found inside $extracted_dir"
-      exit 1
-    fi
-  else
-    print_error "Failed to extract sing-box archive"
-    exit 1
-  fi
+# Fetch source
+clean_version="${sversion#v}"
+print_info "Downloading sing-box source v${clean_version}..."
+wget -O src.zip "https://github.com/SagerNet/sing-box/archive/refs/tags/v${clean_version}.zip" || { print_error "Failed to download sing-box source"; exit 1; }
+unzip -q src.zip || { print_error "Failed to unzip sing-box source"; exit 1; }
+cd "sing-box-${clean_version}" || { print_error "Source directory not found"; exit 1; }
+
+# Build with required tags (includes with_v2ray_api)
+print_info "Compiling sing-box with required build tags..."
+GOFLAGS="-trimpath"
+LDFLAGS="-X github.com/sagernet/sing-box/constant.Version=${clean_version} -s -w -buildid="
+TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_ech,with_utls,with_reality_server,with_acme,with_clash_api,with_v2ray_api,with_grpc"
+
+go build -v ${GOFLAGS} -ldflags "${LDFLAGS}" -tags "${TAGS}" ./cmd/sing-box || { print_error "go build failed"; exit 1; }
+
+chmod +x ./sing-box
+mv ./sing-box "/opt/marznode/$node_directory/sing-box/${node_directory}-box" || { print_error "Failed to place sing-box binary"; exit 1; }
+
+# Cleanup
+cd ..
+rm -rf "sing-box-${clean_version}" src.zip
+
+# Smoke test
+if "/opt/marznode/$node_directory/sing-box/${node_directory}-box" version >/dev/null 2>&1; then
+  print_success "Success! sing-box built with with_v2ray_api"
 else
-  print_error "Failed to download sing-box: $url"
+  print_error "sing-box executable test failed"
   exit 1
 fi
 
