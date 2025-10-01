@@ -76,7 +76,7 @@ hys_architecture() {
 print_info "Installing necessary packages..."
 print_info "DON'T PANIC IF IT LOOKS STUCK!"
 sudo apt-get update
-sudo apt-get install curl socat git wget unzip make golang -y
+sudo apt-get install curl socat git wget unzip make -y
 
 # Docker installation
 if ! command -v docker &> /dev/null; then
@@ -93,6 +93,23 @@ if ! command -v docker &> /dev/null; then
 else
   print_success "Docker installation found!"
 fi
+
+# Install newer Go version for sing-box compilation
+print_info "Installing Go 1.23.2 for sing-box compilation..."
+GO_VERSION="1.23.2"
+GO_ARCH="amd64"
+case "$(uname -m)" in
+    aarch64) GO_ARCH="arm64" ;;
+    armv7* | armv7l) GO_ARCH="armv6l" ;;
+esac
+
+cd /tmp
+wget -q "https://go.dev/dl/go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
+sudo rm -rf /usr/local/go
+sudo tar -C /usr/local -xzf "go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
+rm "go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
+export PATH=$PATH:/usr/local/go/bin
+print_success "Go ${GO_VERSION} installed successfully"
 
 # Folder name
 print_info "Set a name for node directory (leave blank for a random name - not recommended): "
@@ -189,7 +206,9 @@ if tar -xzf sing-box-src.tar.gz; then
     
     print_info "Compiling sing-box (this may take a few minutes)..."
     
-    if CGO_ENABLED=0 go build -v -trimpath \
+    export PATH=$PATH:/usr/local/go/bin
+    
+    if /usr/local/go/bin/go build -v -trimpath \
       -ldflags "-X github.com/sagernet/sing-box/constant.Version=${clean_version} -s -w -buildid=" \
       -tags "with_gvisor,with_dhcp,with_wireguard,with_utls,with_clash_api,with_quic,with_v2ray_api,with_grpc" \
       -o "../${node_directory}-box" ./cmd/sing-box; then
