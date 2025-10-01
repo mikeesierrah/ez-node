@@ -153,7 +153,7 @@ GO_VER="1.23.2"
 case "$(uname -m)" in
   x86_64) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
   aarch64|arm64) GO_TARBALL="go${GO_VER}.linux-arm64.tar.gz" ;;
-  *) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
+  *)      GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
 esac
 
 print_info "Installing Go ${GO_VER} (official tarball)..."
@@ -179,8 +179,19 @@ if grep -q '^go 1\.23\.1$' go.mod 2>/dev/null; then
   sed -i 's/^go 1\.23\.1$/go 1.23/' go.mod || { print_error "Failed to patch go.mod"; exit 1; }
 fi
 
+# Prepare modules (fixes: 'updates to go.mod needed; run go mod tidy')
+if ! go env -w GOPROXY="https://proxy.golang.org,direct" 2>/dev/null; then
+  go env -w GOPROXY="https://goproxy.io,direct" || true
+fi
+go env -w GOSUMDB="sum.golang.org" >/dev/null 2>&1 || true
+
+print_info "Tidying and downloading Go modules..."
+go mod tidy || { print_error "go mod tidy failed"; exit 1; }
+go mod download all || { print_error "go mod download failed"; exit 1; }
+
 # Build with required tags (includes with_v2ray_api)
 print_info "Compiling sing-box with required build tags..."
+export CGO_ENABLED=0
 GOFLAGS="-trimpath"
 LDFLAGS="-X github.com/sagernet/sing-box/constant.Version=${clean_version} -s -w -buildid="
 TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_ech,with_utls,with_reality_server,with_acme,with_clash_api,with_v2ray_api,with_grpc"
