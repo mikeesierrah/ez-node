@@ -108,7 +108,6 @@ wget -q "https://go.dev/dl/go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
 sudo rm -rf /usr/local/go
 sudo tar -C /usr/local -xzf "go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
 rm "go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
-export PATH=$PATH:/usr/local/go/bin
 print_success "Go ${GO_VERSION} installed successfully"
 
 # Folder name
@@ -205,8 +204,6 @@ if tar -xzf sing-box-src.tar.gz; then
     cd "sing-box-${clean_version}"
     
     print_info "Compiling sing-box (this may take a few minutes)..."
-    
-    export PATH=$PATH:/usr/local/go/bin
     
     if /usr/local/go/bin/go build -v -trimpath \
       -ldflags "-X github.com/sagernet/sing-box/constant.Version=${clean_version} -s -w -buildid=" \
