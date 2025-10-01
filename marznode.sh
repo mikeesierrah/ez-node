@@ -173,59 +173,42 @@ fi
 
 print_success "Success! xray installed"
 
-# Fetching sing-box core and setting it up
+# Building sing-box with v2ray_api support
 cd /opt/marznode/$node_directory/sing-box
 wget -O config.json "https://raw.githubusercontent.com/mikeesierrah/ez-node/refs/heads/main/etc/sing-box.json"
 
-print_info "Fetching sing-box core version $sversion..."
+print_info "Building sing-box core version $sversion with v2ray_api support..."
 
-# تشخیص معماری برای sing-box
-case "$(uname -m)" in
-    x86_64) sb_arch="amd64" ;;
-    aarch64 | arm64) sb_arch="arm64" ;;
-    armv7* | armv7l) sb_arch="armv7" ;;
-    i386 | i686) sb_arch="386" ;;
-    *) 
-        print_error "Unsupported architecture for sing-box: $(uname -m)"
-        sb_arch="amd64"
-        ;;
-esac
-
-# حذف v از ابتدا اگر وجود داشت
 clean_version="${sversion#v}"
 
-print_info "Downloading sing-box $clean_version for $sb_arch..."
+print_info "Downloading sing-box source code..."
+wget -O sing-box-src.tar.gz "https://github.com/SagerNet/sing-box/archive/refs/tags/v${clean_version}.tar.gz"
 
-# دانلود فایل باینری از پیش کامپایل شده
-if wget -O sing-box.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v${clean_version}/sing-box-${clean_version}-linux-${sb_arch}.tar.gz"; then
-    if tar -xzf sing-box.tar.gz; then
-        # بررسی وجود فایل
-        if [ -f "sing-box-${clean_version}-linux-${sb_arch}/sing-box" ]; then
-            # انتقال فایل باینری
-            mv "sing-box-${clean_version}-linux-${sb_arch}/sing-box" "./${node_directory}-box"
-            chmod +x "./${node_directory}-box"
-            
-            # پاکسازی
-            rm -rf sing-box.tar.gz "sing-box-${clean_version}-linux-${sb_arch}"
-            
-            # تست اجرایی بودن
-            if "./${node_directory}-box" version &>/dev/null; then
-                print_success "Success! sing-box installed"
-            else
-                print_error "WARNING: sing-box executable test failed"
-            fi
+if tar -xzf sing-box-src.tar.gz; then
+    cd "sing-box-${clean_version}"
+    
+    print_info "Compiling sing-box (this may take a few minutes)..."
+    
+    if CGO_ENABLED=0 go build -v -trimpath \
+      -ldflags "-X github.com/sagernet/sing-box/constant.Version=${clean_version} -s -w -buildid=" \
+      -tags "with_gvisor,with_dhcp,with_wireguard,with_utls,with_clash_api,with_quic,with_v2ray_api,with_grpc" \
+      -o "../${node_directory}-box" ./cmd/sing-box; then
+        
+        cd ..
+        rm -rf "sing-box-${clean_version}" sing-box-src.tar.gz
+        chmod +x "${node_directory}-box"
+        
+        if "./${node_directory}-box" version &>/dev/null; then
+            print_success "Success! sing-box installed with v2ray_api support"
         else
-            print_error "sing-box binary not found in extracted files"
-            ls -la
-            exit 1
+            print_error "WARNING: sing-box executable test failed"
         fi
     else
-        print_error "Failed to extract sing-box.tar.gz"
+        print_error "Failed to compile sing-box"
         exit 1
     fi
 else
-    print_error "Failed to download sing-box"
-    print_error "URL: https://github.com/SagerNet/sing-box/releases/download/v${clean_version}/sing-box-${clean_version}-linux-${sb_arch}.tar.gz"
+    print_error "Failed to extract sing-box source"
     exit 1
 fi
 
