@@ -7,69 +7,46 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
-# Function to print error message
-print_error() {
-  echo -e "${RED}$1${NC}" >&2
-}
-
-# Function to print success message
-print_success() {
-  echo -e "${GREEN}$1${NC}"
-}
-
-# Function to print info message
-print_info() {
-  echo -e "${CYAN}$1${NC}"
-}
+print_error() { echo -e "${RED}$1${NC}" >&2; }
+print_success() { echo -e "${GREEN}$1${NC}"; }
+print_info() { echo -e "${CYAN}$1${NC}"; }
 
 # X architecture detection function
 x_architecture() {
   local arch
   case "$(uname -m)" in
-    'i386' | 'i686') arch='32' ;;
-    'amd64' | 'x86_64') arch='64' ;;
+    'i386'|'i686') arch='32' ;;
+    'amd64'|'x86_64') arch='64' ;;
     'armv5tel') arch='arm32-v5' ;;
-    'armv6l')
-      arch='arm32-v6'
-      grep Features /proc/cpuinfo | grep -qw 'vfp' || arch='arm32-v5'
-      ;;
-    'armv7' | 'armv7l')
-      arch='arm32-v7a'
-      grep Features /proc/cpuinfo | grep -qw 'vfp' || arch='arm32-v5'
-      ;;
-    'armv8' | 'aarch64') arch='arm64-v8a' ;;
+    'armv6l') arch='arm32-v6'; grep Features /proc/cpuinfo | grep -qw 'vfp' || arch='arm32-v5' ;;
+    'armv7'|'armv7l') arch='arm32-v7a'; grep Features /proc/cpuinfo | grep -qw 'vfp' || arch='arm32-v5' ;;
+    'armv8'|'aarch64') arch='arm64-v8a' ;;
     'mips') arch='mips32' ;;
     'mipsle') arch='mips32le' ;;
-    'mips64')
-      arch='mips64'
-      lscpu | grep -q "Little Endian" && arch='mips64le'
-      ;;
+    'mips64') arch='mips64'; lscpu | grep -q "Little Endian" && arch='mips64le' ;;
     'mips64le') arch='mips64le' ;;
     'ppc64') arch='ppc64' ;;
     'ppc64le') arch='ppc64le' ;;
     'riscv64') arch='riscv64' ;;
     's390x') arch='s390x' ;;
-    *)
-      print_error "Error: The architecture is not supported."
-      return 1
-      ;;
+    *) print_error "Error: The architecture is not supported."; return 1 ;;
   esac
   echo "$arch"
 }
 
 # Hysteria architecture detection
 hys_architecture() {
-    case "$(uname -m)" in
-        i386 | i686) echo "386" ;;
-        x86_64) grep -q avx /proc/cpuinfo && echo "amd64-avx" || echo "amd64" ;;
-        armv5*) echo "armv5" ;;
-        armv7* | arm) echo "arm" ;;
-        aarch64) echo "arm64" ;;
-        mips) echo "mipsle" ;;
-        riscv64) echo "riscv64" ;;
-        s390x) echo "s390x" ;;
-        *) echo "Unsupported architecture: $(uname -m)";;
-    esac
+  case "$(uname -m)" in
+    i386|i686) echo "386" ;;
+    x86_64) grep -q avx /proc/cpuinfo && echo "amd64-avx" || echo "amd64" ;;
+    armv5*) echo "armv5" ;;
+    armv7*|arm) echo "arm" ;;
+    aarch64) echo "arm64" ;;
+    mips) echo "mipsle" ;;
+    riscv64) echo "riscv64" ;;
+    s390x) echo "s390x" ;;
+    *) echo "Unsupported architecture: $(uname -m)";;
+  esac
 }
 
 # Installing necessary packages
@@ -80,10 +57,10 @@ sudo apt-get install curl socat git wget unzip make golang -y
 
 # Docker installation
 if ! command -v docker &> /dev/null; then
-    trap 'echo "Ctrl+C was pressed but the script will continue."' SIGINT
-    curl -fsSL https://get.docker.com | sh || { print_error "Something went wrong! Did you interrupt the Docker update? If so, no problem. Are you trying to install Docker on an IR server? Try setting DNS."; }
-    trap - SIGINT
-    clear
+  trap 'echo "Ctrl+C was pressed but the script will continue."' SIGINT
+  curl -fsSL https://get.docker.com | sh || { print_error "Something went wrong! Did you interrupt the Docker update? If so, no problem. Are you trying to install Docker on an IR server? Try setting DNS."; }
+  trap - SIGINT
+  clear
 fi
 
 print_info "Checking if Docker is installed..."
@@ -99,7 +76,7 @@ print_info "Set a name for node directory (leave blank for a random name - not r
 read -r node_directory
 node_directory=${node_directory:-node$(openssl rand -hex 1)}
 
-# clean up 
+# clean up
 print_info "directory set to: $node_directory"
 print_info "Removing existing directories and files..."
 rm -rf "/opt/marznode/$node_directory" &> /dev/null
@@ -120,15 +97,11 @@ done
 
 # Certificate setup
 print_info "Please paste the content of the Client Certificate, press ENTER on a new line when finished: "
-
 cert=""
 while IFS= read -r line; do
-  if [[ -z $line ]]; then
-    break
-  fi
+  if [[ -z $line ]]; then break; fi
   cert+="$line\n"
 done
-
 echo -e "$cert" | sudo tee /opt/marznode/$node_directory/client.pem > /dev/null
 
 # xray
@@ -152,17 +125,13 @@ hversion=${hversion#app/v}
 # Fetching xray core and setting it up
 arch=$(x_architecture)
 cd "/opt/marznode/$node_directory/xray"
-
 wget -O config.json "https://raw.githubusercontent.com/mikeesierrah/ez-node/refs/heads/main/etc/xray.json"
-
 print_info "Fetching Xray core version $xversion..."
-
 if [[ $xversion == "latest" ]]; then
   wget -O xray.zip "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-$arch.zip"
 else
   wget -O xray.zip "https://github.com/XTLS/Xray-core/releases/download/v$xversion/Xray-linux-$arch.zip"
 fi
-
 if unzip xray.zip; then
   rm xray.zip
   mv -v xray "$node_directory-core"
@@ -170,7 +139,6 @@ else
   print_error "Failed to unzip xray.zip."
   exit 1
 fi
-
 print_success "Success! xray installed"
 
 # ======================================================
@@ -180,21 +148,24 @@ cd "/opt/marznode/$node_directory/sing-box"
 wget -O config.json "https://raw.githubusercontent.com/mikeesierrah/ez-node/refs/heads/main/etc/sing-box.json"
 print_info "Building sing-box from source with v2ray_api..."
 
-# Install/upgrade to official Go 1.23.x (to avoid go.mod version errors)
+# Install/upgrade to official Go 1.23.x (prepend PATH so it wins over /usr/bin/go)
 GO_VER="1.23.2"
 case "$(uname -m)" in
   x86_64) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
   aarch64|arm64) GO_TARBALL="go${GO_VER}.linux-arm64.tar.gz" ;;
   *) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
+case_esac_fix=yes
 esac
 
 print_info "Installing Go ${GO_VER} (official tarball)..."
 wget -q "https://go.dev/dl/${GO_TARBALL}" -O "/tmp/${GO_TARBALL}" || { print_error "Failed to download Go toolchain"; exit 1; }
 sudo rm -rf /usr/local/go
 sudo tar -C /usr/local -xzf "/tmp/${GO_TARBALL}" || { print_error "Failed to extract Go toolchain"; exit 1; }
-echo 'export PATH=$PATH:/usr/local/go/bin' | sudo tee /etc/profile.d/go.sh >/dev/null
-# shellcheck disable=SC1091
-source /etc/profile.d/go.sh
+
+# PREPEND in /etc/profile.d AND current shell
+echo 'export PATH=/usr/local/go/bin:$PATH' | sudo tee /etc/profile.d/go.sh >/dev/null
+export PATH=/usr/local/go/bin:$PATH
+hash -r
 go version || { print_error "Go toolchain not available in PATH"; exit 1; }
 
 # Fetch source
@@ -203,6 +174,11 @@ print_info "Downloading sing-box source v${clean_version}..."
 wget -O src.zip "https://github.com/SagerNet/sing-box/archive/refs/tags/v${clean_version}.zip" || { print_error "Failed to download sing-box source"; exit 1; }
 unzip -q src.zip || { print_error "Failed to unzip sing-box source"; exit 1; }
 cd "sing-box-${clean_version}" || { print_error "Source directory not found"; exit 1; }
+
+# PATCH go.mod: fix invalid 'go 1.23.1' -> 'go 1.23'
+if grep -q '^go 1\.23\.1$' go.mod 2>/dev/null; then
+  sed -i 's/^go 1\.23\.1$/go 1.23/' go.mod || { print_error "Failed to patch go.mod"; exit 1; }
+fi
 
 # Build with required tags (includes with_v2ray_api)
 print_info "Compiling sing-box with required build tags..."
@@ -299,7 +275,7 @@ services:
 EOF
 print_success "docker-compose.yml has been created successfully."
 
-#Setting up control script 
+#Setting up control script
 cat << 'EOF' > /usr/local/bin/marznode
 #!/bin/bash
 DEFAULT_DIR="/opt/marznode"
@@ -309,15 +285,14 @@ COMMAND="$2"
 cd "$DIR" || { echo "Directory not found: $DIR"; echo "Usage: marznode <node-name> restart | start | stop"; exit 1; }
 
 case "$COMMAND" in
-    restart) docker compose restart -t 0 ;;
-    start) docker compose up -d ;;
-    stop) docker compose down -t 0 ;;
-    *) echo "Usage: marznode <node-name> restart | start | stop"; exit 1 ;;
+  restart) docker compose restart -t 0 ;;
+  start) docker compose up -d ;;
+  stop) docker compose down -t 0 ;;
+  *) echo "Usage: marznode <node-name> restart | start | stop"; exit 1 ;;
 esac
 EOF
 
 sudo chmod +x /usr/local/bin/marznode
-
 print_success "Script installed successfully at /usr/local/bin/marznode"
 
 cd "/opt/marznode/$node_directory" || { print_error "Something went wrong! Couldn't enter $node_directory directory"; exit 1; }
