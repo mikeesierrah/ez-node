@@ -154,7 +154,6 @@ case "$(uname -m)" in
   x86_64) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
   aarch64|arm64) GO_TARBALL="go${GO_VER}.linux-arm64.tar.gz" ;;
   *) GO_TARBALL="go${GO_VER}.linux-amd64.tar.gz" ;;
-case_esac_fix=yes
 esac
 
 print_info "Installing Go ${GO_VER} (official tarball)..."
@@ -275,7 +274,7 @@ services:
 EOF
 print_success "docker-compose.yml has been created successfully."
 
-#Setting up control script
+#Setting up control script 
 cat << 'EOF' > /usr/local/bin/marznode
 #!/bin/bash
 DEFAULT_DIR="/opt/marznode"
